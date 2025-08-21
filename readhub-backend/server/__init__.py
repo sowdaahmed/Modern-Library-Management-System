@@ -3,12 +3,15 @@ from flask_cors import CORS
 from datetime import timedelta
 import os
 from dotenv import load_dotenv
+from pathlib import Path
 
 from .extensions import db, migrate, jwt
 
 
 def create_app():
-    load_dotenv()
+    # Load .env from the backend folder regardless of CWD
+    backend_root = Path(__file__).resolve().parent.parent
+    load_dotenv(backend_root / ".env")
 
     app = Flask(__name__)
 

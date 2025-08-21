@@ -37,9 +37,13 @@ def send_reset_email(to_email: str, code: str) -> None:
     msg["From"] = f"{from_name} <{gmail_user}>"
     msg["To"] = to_email
 
-    with smtplib.SMTP(smtp_server, smtp_port) as server:
-        server.starttls()
-        server.login(gmail_user, gmail_pass)
-        server.sendmail(gmail_user, [to_email], msg.as_string())
+    try:
+        with smtplib.SMTP(smtp_server, smtp_port, timeout=15) as server:
+            server.starttls()
+            server.login(gmail_user, gmail_pass)
+            server.sendmail(gmail_user, [to_email], msg.as_string())
+    except Exception as exc:
+        print(f"[mailer] SMTP send failed: {exc}")
+        print(f"[mailer] Code for {to_email}: {code}")
 
 
