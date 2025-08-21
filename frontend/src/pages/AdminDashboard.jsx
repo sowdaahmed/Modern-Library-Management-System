@@ -1,5 +1,7 @@
 // src/pages/AdminDashboard.jsx
 import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext.jsx";
 import {
   LayoutDashboard,
   Book,
@@ -27,6 +29,8 @@ import {
 
 export default function AdminDashboard() {
   const [activeSection, setActiveSection] = useState("dashboard");
+  const navigate = useNavigate();
+  const { logout } = useAuth();
 
   // 📊 Sample Data
   const borrowedBooksData = [
@@ -216,7 +220,7 @@ export default function AdminDashboard() {
           </button>
         </nav>
         <div className="p-4 border-t">
-          <button className="flex items-center w-full p-2 rounded-lg hover:bg-red-100 text-red-600">
+          <button onClick={() => { logout(); navigate("/admin/login", { replace: true }); }} className="flex items-center w-full p-2 rounded-lg hover:bg-red-100 text-red-600">
             <LogOut className="mr-2 h-5 w-5" /> Logout
           </button>
         </div>
@@ -226,7 +230,7 @@ export default function AdminDashboard() {
       <main className="flex-1">
         {/* Navbar */}
         <div className="sticky top-0 z-10">
-          <Navbar user={{ name: "Admin User", role: "admin" }} />
+          <Navbar />
         </div>
 
         {/* Page Content */}

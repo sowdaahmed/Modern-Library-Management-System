@@ -1,50 +1,93 @@
 // src/App.jsx
-import React, { useState } from "react";
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import React from "react";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 
 // Components
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
+import ProtectedRoute from "./components/ProtectedRoute";
+import { useAuth } from "./context/AuthContext.jsx";
 
 // Pages
 import Home from "./pages/Home";
 import About from "./pages/About";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
-import AddMember from "./pages/ AddMember";
+import ForgotPassword from "./pages/ForgotPassword";
+import AddMember from "./pages/AddMember";
 import MemberList from "./pages/MemberList";
 // import MemberCard from "./pages/MemberCard";
 import AdminDashboard from "./pages/AdminDashboard";
+import Profile from "./pages/Profile.jsx";
+import ChangePassword from "./pages/ChangePassword.jsx";
+import AdminLogin from "./pages/AdminLogin.jsx";
 
 export default function App() {
-  // 🔑 Temporary admin user for testing
-  const [user, setUser] = useState({ name: "Admin", role: "admin" });
+  const { user } = useAuth();
+  const location = useLocation();
+  const isAuthRoute = ["/login", "/signup", "/forgot"].includes(location.pathname);
 
   return (
-    <Router>
-      <div className="flex flex-col min-h-screen">
-        {/* ✅ Pass user into Navbar */}
-        <Navbar user={user} />
+    <div className="flex flex-col min-h-screen">
+      {/* Hide Navbar on auth routes when not logged in */}
+      {!(!user && isAuthRoute) && <Navbar user={user} />}
 
-        <main className="flex-grow pt-16">
-          <Routes>
-            {/* Public Pages */}
-            <Route path="/" element={<Home />} />
-            <Route path="/about" element={<About />} />
-            <Route path="/login" element={<Login setUser={setUser} />} />
-            <Route path="/signup" element={<Signup />} />
+      <main className="flex-grow pt-16">
+        <Routes>
+          {/* Public Pages */}
+          <Route
+            path="/"
+            element={user ? <Home /> : <Navigate to="/login" replace />}
+          />
+          <Route path="/about" element={<About />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/signup" element={<Signup />} />
+          <Route path="/forgot" element={<ForgotPassword />} />
 
-            {/* Members */}
-            <Route path="/members/add" element={<AddMember />} />
-            <Route path="/members" element={<MemberList />} />
+          {/* Members */}
+          <Route
+            path="/members/add"
+            element={
+              <ProtectedRoute user={user}>
+                <AddMember />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/members" element={<MemberList />} />
 
-            {/* Admin */}
-            <Route path="/dashboard" element={<AdminDashboard />} />
-          </Routes>
-        </main>
+          {/* Account */}
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute user={user}>
+                <Profile />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/change-password"
+            element={
+              <ProtectedRoute user={user}>
+                <ChangePassword />
+              </ProtectedRoute>
+            }
+          />
 
-        <Footer />
-      </div>
-    </Router>
+          {/* Admin */}
+          <Route path="/admin/login" element={<AdminLogin />} />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute user={user} role="admin" redirectTo="/admin/login">
+                <AdminDashboard />
+              </ProtectedRoute>
+            }
+          />
+        </Routes>
+      </main>
+
+      {/* Hide Footer on auth routes when not logged in */}
+      {!(!user && isAuthRoute) && <Footer />}
+    </div>
   );
 }

@@ -1,5 +1,7 @@
 // src/pages/Signup.jsx
 import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { AuthApi } from "../lib/api.js";
 
 export default function Signup() {
   const [formData, setFormData] = useState({
@@ -8,15 +10,33 @@ export default function Signup() {
     password: "",
     confirmPassword: "",
   });
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const navigate = useNavigate();
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    console.log("Signup form data:", formData);
-    // 🚀 You can add API request here
+    setError("");
+    setSuccess("");
+    if (formData.password !== formData.confirmPassword) {
+      setError("Passwords do not match");
+      return;
+    }
+    try {
+      await AuthApi.signup({
+        name: (formData.name || "").trim(),
+        email: (formData.email || "").trim().toLowerCase(),
+        password: formData.password,
+      });
+      setSuccess("Account created. Please log in.");
+      navigate("/login");
+    } catch (err) {
+      setError(err.message || "Signup failed");
+    }
   };
 
   return (
@@ -64,6 +84,9 @@ export default function Signup() {
             Sign Up
           </button>
         </form>
+        <div className="mt-4 text-sm text-center text-gray-600">
+          Already have an account? <a href="/login" className="text-blue-600 hover:underline">Log in</a>
+        </div>
       </div>
     </div>
   );

@@ -2,14 +2,17 @@
 import React, { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Menu, X, BookOpen, ChevronDown, User } from "lucide-react";
+import { useAuth } from "../context/AuthContext.jsx";
 
-export default function Navbar({ user }) {
+export default function Navbar({ user: userProp }) {
+  const { user: ctxUser, logout } = useAuth();
+  const user = userProp ?? ctxUser;
   const [isOpen, setIsOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState(null);
+  const [profileOpen, setProfileOpen] = useState(false);
   const location = useLocation();
 
-  // Handle scroll effect
   useEffect(() => {
     const handleScroll = () => {
       setIsScrolled(window.scrollY > 10);
@@ -18,14 +21,13 @@ export default function Navbar({ user }) {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Close mobile menu when route changes
   useEffect(() => {
     setIsOpen(false);
     setActiveDropdown(null);
+    setProfileOpen(false);
   }, [location]);
 
   const toggleMenu = () => setIsOpen(!isOpen);
-  
   const toggleDropdown = (dropdown) => {
     setActiveDropdown(activeDropdown === dropdown ? null : dropdown);
   };
@@ -40,7 +42,6 @@ export default function Navbar({ user }) {
       
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
-          
           {/* Brand Logo */}
           <Link 
             to="/" 
@@ -85,60 +86,46 @@ export default function Navbar({ user }) {
               >
                 Books <ChevronDown size={16} className={`ml-1 transition-transform ${activeDropdown === 'books' ? 'rotate-180' : ''}`} />
               </button>
-              
               {activeDropdown === 'books' && (
                 <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-50 border border-gray-100">
-                  <Link 
-                    to="/books" 
-                    className="block px-4 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-colors duration-150"
-                  >
-                    Browse Books
-                  </Link>
-                  <Link 
-                    to="/books/search" 
-                    className="block px-4 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-colors duration-150"
-                  >
-                    Search Books
-                  </Link>
+                  <Link to="/books" className="block px-4 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-colors duration-150">Browse Books</Link>
+                  <Link to="/books/search" className="block px-4 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-colors duration-150">Search Books</Link>
                 </div>
               )}
             </div>
 
-            {/* Admin Dashboard (only if admin) */}
-            {user?.role === "admin" && (
-              <Link 
-                to="/dashboard" 
-                className={`px-3 py-2 text-sm font-medium transition-all duration-200 rounded-md mx-1 ${isScrolled ? "text-gray-700 hover:bg-blue-50 hover:text-blue-700" : "text-blue-100 hover:bg-blue-700 hover:text-white"} ${isActiveLink("/dashboard")}`}
-              >
-                Dashboard
-              </Link>
-            )}
-
-            {/* Auth Links */}
-            <div className="ml-4 flex items-center space-x-3">
+            {/* Auth Links / Avatar */}
+            <div className="ml-4 flex items-center space-x-3 relative">
               {!user ? (
                 <>
-                  <Link 
-                    to="/login" 
-                    className={`px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${isScrolled ? "text-blue-700 hover:bg-blue-100 border border-blue-700" : "bg-blue-700 text-white hover:bg-blue-800"}`}
-                  >
-                    Login
-                  </Link>
-                  <Link 
-                    to="/signup" 
-                    className={`px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${isScrolled ? "bg-blue-700 text-white hover:bg-blue-800" : "bg-white text-blue-700 hover:bg-blue-50"}`}
-                  >
-                    Sign Up
-                  </Link>
+                  <Link to="/login" className={`px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${isScrolled ? "text-blue-700 hover:bg-blue-100 border border-blue-700" : "bg-blue-700 text-white hover:bg-blue-800"}`}>Login</Link>
+                  <Link to="/signup" className={`px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${isScrolled ? "bg-blue-700 text-white hover:bg-blue-800" : "bg-white text-blue-700 hover:bg-blue-50"}`}>Sign Up</Link>
+                  <Link to="/admin/login" className={`px-4 py-2 text-sm font-medium rounded-md transition-all duration-200 ${isScrolled ? "text-gray-700 hover:bg-blue-50 hover:text-blue-700 border" : "bg-gray-100 text-blue-900 hover:bg-gray-200"}`}>Admin</Link>
                 </>
               ) : (
-                <div className="flex items-center">
-                  <div className={`flex items-center justify-center h-8 w-8 rounded-full ${isScrolled ? "bg-blue-100 text-blue-700" : "bg-blue-700 text-white"}`}>
-                    <User size={16} />
-                  </div>
-                  <span className={`ml-2 text-sm font-medium ${isScrolled ? "text-gray-700" : "text-white"}`}>
-                    {user.name}
-                  </span>
+                <div className="relative">
+                  <button
+                    onClick={() => setProfileOpen(!profileOpen)}
+                    className={`flex items-center gap-2 px-2 py-1 rounded-md ${isScrolled ? "hover:bg-blue-100" : "hover:bg-blue-700"}`}
+                  >
+                    <div className={`flex items-center justify-center h-8 w-8 rounded-full ${isScrolled ? "bg-blue-100 text-blue-700" : "bg-blue-700 text-white"}`}>
+                      <User size={16} />
+                    </div>
+                    <ChevronDown size={16} className={`${profileOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  {profileOpen && (
+                    <div className="absolute right-0 mt-2 w-56 bg-white border border-gray-100 rounded-md shadow-lg z-50">
+                      <div className="px-4 py-3 border-b">
+                        <div className="text-sm font-semibold text-gray-800">{user.name}</div>
+                        <div className="text-xs text-gray-500">{user.email}</div>
+                      </div>
+                      <div className="py-1">
+                        <Link to="/profile" className="block px-4 py-2 text-sm text-gray-700 hover:bg-blue-50">Profile</Link>
+                        <Link to="/change-password" className="block px-4 py-2 text-sm text-gray-700 hover:bg-blue-50">Change Password</Link>
+                        <button onClick={logout} className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50">Logout</button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -157,78 +144,38 @@ export default function Navbar({ user }) {
       {/* Mobile Menu */}
       <div className={`md:hidden transition-all duration-300 ease-in-out overflow-hidden ${isOpen ? "max-h-96 opacity-100" : "max-h-0 opacity-0"}`}>
         <div className={`px-4 pt-2 pb-4 space-y-1 ${isScrolled ? "bg-white" : "bg-blue-800"}`}>
-          <Link 
-            to="/" 
-            className={`block px-3 py-2 rounded-md text-base font-medium transition-colors duration-150 ${isScrolled ? "text-gray-700 hover:bg-blue-50 hover:text-blue-700" : "text-white hover:bg-blue-700"} ${isActiveLink("/")}`}
-          >
-            Home
-          </Link>
-          
-          <Link 
-            to="/about" 
-            className={`block px-3 py-2 rounded-md text-base font-medium transition-colors duration-150 ${isScrolled ? "text-gray-700 hover:bg-blue-50 hover:text-blue-700" : "text-white hover:bg-blue-700"} ${isActiveLink("/about")}`}
-          >
-            About
-          </Link>
-          
-          <Link 
-            to="/members" 
-            className={`block px-3 py-2 rounded-md text-base font-medium transition-colors duration-150 ${isScrolled ? "text-gray-700 hover:bg-blue-50 hover:text-blue-700" : "text-white hover:bg-blue-700"} ${isActiveLink("/members")}`}
-          >
-            Members
-          </Link>
-          
-          <div className="pt-2 pb-1">
-            <div className={`px-3 text-xs font-semibold uppercase ${isScrolled ? "text-gray-500" : "text-blue-200"}`}>
-              Books
-            </div>
-            <Link 
-              to="/books" 
-              className={`block pl-6 pr-3 py-2 rounded-md text-base font-medium transition-colors duration-150 ${isScrolled ? "text-gray-700 hover:bg-blue-50 hover:text-blue-700" : "text-white hover:bg-blue-700"} ${isActiveLink("/books")}`}
-            >
-              Browse Books
-            </Link>
-            <Link 
-              to="/books/search" 
-              className={`block pl-6 pr-3 py-2 rounded-md text-base font-medium transition-colors duration-150 ${isScrolled ? "text-gray-700 hover:bg-blue-50 hover:text-blue-700" : "text-white hover:bg-blue-700"} ${isActiveLink("/books/search")}`}
-            >
-              Search Books
-            </Link>
-          </div>
+          <Link to="/" className={`block px-3 py-2 rounded-md text-base font-medium transition-colors duration-150 ${isScrolled ? "text-gray-700 hover:bg-blue-50 hover:text-blue-700" : "text-white hover:bg-blue-700"} ${isActiveLink("/")}`}>Home</Link>
+          <Link to="/about" className={`block px-3 py-2 rounded-md text-base font-medium transition-colors duration-150 ${isScrolled ? "text-gray-700 hover:bg-blue-50 hover:text-blue-700" : "text-white hover:bg-blue-700"} ${isActiveLink("/about")}`}>About</Link>
+          <Link to="/members" className={`block px-3 py-2 rounded-md text-base font-medium transition-colors duration-150 ${isScrolled ? "text-gray-700 hover:bg-blue-50 hover:text-blue-700" : "text-white hover:bg-blue-700"} ${isActiveLink("/members")}`}>Members</Link>
 
-          {user?.role === "admin" && (
-            <Link 
-              to="/dashboard" 
-              className={`block px-3 py-2 rounded-md text-base font-medium transition-colors duration-150 ${isScrolled ? "text-gray-700 hover:bg-blue-50 hover:text-blue-700" : "text-white hover:bg-blue-700"} ${isActiveLink("/dashboard")}`}
-            >
-              Dashboard
-            </Link>
-          )}
+          <div className="pt-2 pb-1">
+            <div className={`px-3 text-xs font-semibold uppercase ${isScrolled ? "text-gray-500" : "text-blue-200"}`}>Books</div>
+            <Link to="/books" className={`block pl-6 pr-3 py-2 rounded-md text-base font-medium transition-colors duration-150 ${isScrolled ? "text-gray-700 hover:bg-blue-50 hover:text-blue-700" : "text-white hover:bg-blue-700"} ${isActiveLink("/books")}`}>Browse Books</Link>
+            <Link to="/books/search" className={`block pl-6 pr-3 py-2 rounded-md text-base font-medium transition-colors duration-150 ${isScrolled ? "text-gray-700 hover:bg-blue-50 hover:text-blue-700" : "text-white hover:bg-blue-700"} ${isActiveLink("/books/search")}`}>Search Books</Link>
+          </div>
 
           <div className="pt-4 border-t border-blue-700">
             {!user ? (
               <div className="flex flex-col space-y-3">
-                <Link 
-                  to="/login" 
-                  className={`w-full text-center px-4 py-2 text-base font-medium rounded-md transition-colors duration-150 ${isScrolled ? "bg-blue-700 text-white hover:bg-blue-800" : "bg-blue-700 text-white hover:bg-blue-600"}`}
-                >
-                  Login
-                </Link>
-                <Link 
-                  to="/signup" 
-                  className={`w-full text-center px-4 py-2 text-base font-medium rounded-md transition-colors duration-150 ${isScrolled ? "bg-white text-blue-700 border border-blue-700 hover:bg-blue-50" : "bg-white text-blue-700 hover:bg-blue-50"}`}
-                >
-                  Sign Up
-                </Link>
+                <Link to="/login" className={`${isScrolled ? "bg-blue-700 text-white hover:bg-blue-800" : "bg-blue-700 text-white hover:bg-blue-600"} w-full text-center px-4 py-2 text-base font-medium rounded-md transition-colors duration-150`}>Login</Link>
+                <Link to="/signup" className={`${isScrolled ? "bg-white text-blue-700 border border-blue-700 hover:bg-blue-50" : "bg-white text-blue-700 hover:bg-blue-50"} w-full text-center px-4 py-2 text-base font-medium rounded-md transition-colors duration-150`}>Sign Up</Link>
               </div>
             ) : (
-              <div className={`flex items-center px-3 py-2 rounded-md ${isScrolled ? "bg-blue-50 text-blue-700" : "bg-blue-700 text-white"}`}>
-                <div className={`flex items-center justify-center h-8 w-8 rounded-full ${isScrolled ? "bg-blue-700 text-white" : "bg-white text-blue-700"}`}>
-                  <User size={16} />
+              <div className={`px-3 py-2 rounded-md ${isScrolled ? "bg-blue-50 text-blue-700" : "bg-blue-700 text-white"}`}>
+                <div className="flex items-center gap-3 mb-2">
+                  <div className={`${isScrolled ? "bg-blue-700 text-white" : "bg-white text-blue-700"} flex items-center justify-center h-8 w-8 rounded-full`}>
+                    <User size={16} />
+                  </div>
+                  <div>
+                    <div className="text-sm font-semibold">{user.name}</div>
+                    <div className="text-xs opacity-80">{user.email}</div>
+                  </div>
                 </div>
-                <span className="ml-3 text-base font-medium">
-                  Welcome, {user.name}
-                </span>
+                <div className="flex flex-col">
+                  <Link to="/profile" className="px-2 py-2 text-sm rounded hover:bg-blue-100">Profile</Link>
+                  <Link to="/change-password" className="px-2 py-2 text-sm rounded hover:bg-blue-100">Change Password</Link>
+                  <button onClick={logout} className="text-left px-2 py-2 text-sm rounded hover:bg-red-100 text-red-700">Logout</button>
+                </div>
               </div>
             )}
           </div>

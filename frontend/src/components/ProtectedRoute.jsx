@@ -2,16 +2,12 @@
 import React from "react";
 import { Navigate } from "react-router-dom";
 
-export default function ProtectedRoute({ children, user }) {
+export default function ProtectedRoute({ children, user, role, redirectTo = "/login" }) {
   if (!user) {
-    // not logged in
-    return <Navigate to="/login" replace />;
+    return <Navigate to={redirectTo} replace />;
   }
-
-  if (user.role !== "admin") {
-    // logged in but not admin
+  if (role && user.role !== role) {
     return <Navigate to="/" replace />;
   }
-
   return children;
 }

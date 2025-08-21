@@ -33,7 +33,7 @@ end
 # Unset irrelevant variables.
 deactivate nondestructive
 
-set -gx VIRTUAL_ENV /home/sowda/sowda/development/final_project/Modern-Library-Management-System/readhub-backend/venv
+set -gx VIRTUAL_ENV /home/noor/development/code/project/Modern-Library-Management-System/readhub-backend/venv
 
 set -gx _OLD_VIRTUAL_PATH $PATH
 set -gx PATH "$VIRTUAL_ENV/"bin $PATH

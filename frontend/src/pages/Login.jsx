@@ -1,18 +1,37 @@
 // src/pages/Login.jsx
 import React, { useState } from "react";
+import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext.jsx";
+import { AuthApi } from "../lib/api.js";
 
 export default function Login() {
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const navigate = useNavigate();
+  const { login } = useAuth();
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    console.log("Login data:", formData);
+    setError("");
+    setSuccess("");
+    try {
+      const payload = {
+        email: (formData.email || "").trim().toLowerCase(),
+        password: formData.password,
+      };
+      const res = await AuthApi.login(payload);
+      login(res.user, res.token);
+      setSuccess("Logged in successfully");
+      navigate("/");
+    } catch (err) {
+      setError(err.message || "Login failed");
+    }
   };
 
   return (
@@ -45,6 +64,15 @@ export default function Login() {
             Login
           </button>
         </form>
+        <div className="mt-4 text-sm text-center space-y-2">
+          <div>
+            <Link to="/forgot" className="text-blue-600 hover:underline">Forgot password?</Link>
+          </div>
+          <div className="text-gray-600">
+            Don’t have an account? {" "}
+            <Link to="/signup" className="text-blue-600 hover:underline">Sign up</Link>
+          </div>
+        </div>
       </div>
     </div>
   );
