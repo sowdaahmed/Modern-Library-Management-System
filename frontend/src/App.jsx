@@ -18,6 +18,7 @@ import AddMember from "./pages/AddMember";
 import MemberList from "./pages/MemberList";
 // import MemberCard from "./pages/MemberCard";
 import AdminDashboard from "./pages/AdminDashboard";
+import UserDashboard from "./pages/UserDashboard.jsx";
 import Profile from "./pages/Profile.jsx";
 import ChangePassword from "./pages/ChangePassword.jsx";
 import AdminLogin from "./pages/AdminLogin.jsx";
@@ -25,7 +26,7 @@ import AdminLogin from "./pages/AdminLogin.jsx";
 export default function App() {
   const { user } = useAuth();
   const location = useLocation();
-  const isAuthRoute = ["/login", "/signup", "/forgot"].includes(location.pathname);
+  const isAuthRoute = ["/login", "/signup", "/forgot", "/admin/login"].includes(location.pathname);
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -35,14 +36,12 @@ export default function App() {
       <main className="flex-grow pt-16">
         <Routes>
           {/* Public Pages */}
-          <Route
-            path="/"
-            element={user ? <Home /> : <Navigate to="/login" replace />}
-          />
+          <Route path="/" element={<Home />} />
           <Route path="/about" element={<About />} />
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
           <Route path="/forgot" element={<ForgotPassword />} />
+          <Route path="/members" element={<MemberList />} />
 
           {/* Members */}
           <Route
@@ -53,7 +52,6 @@ export default function App() {
               </ProtectedRoute>
             }
           />
-          <Route path="/members" element={<MemberList />} />
 
           {/* Account */}
           <Route
@@ -69,6 +67,16 @@ export default function App() {
             element={
               <ProtectedRoute user={user}>
                 <ChangePassword />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* User Dashboard */}
+          <Route
+            path="/user-dashboard"
+            element={
+              <ProtectedRoute user={user}>
+                <UserDashboard />
               </ProtectedRoute>
             }
           />

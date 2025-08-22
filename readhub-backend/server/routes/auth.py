@@ -158,3 +158,48 @@ def change_password():
     return jsonify({"message": "Password updated"}), 200
 
 
+@auth_bp.get("/users")
+@jwt_required()
+def get_users():
+    identity = get_jwt_identity() or {}
+    user_id = identity.get("id")
+    if not user_id:
+        return jsonify({"message": "Unauthorized"}), 401
+
+    user = db.session.get(User, user_id)
+    if not user or user.role != "admin":
+        return jsonify({"message": "Admin access required"}), 403
+
+    users = db.session.execute(select(User).order_by(User.created_at.desc())).scalars().all()
+    return jsonify({"users": [u.to_dict() for u in users]}), 200
+
+
+@auth_bp.delete("/users/<int:user_id>")
+@jwt_required()
+def delete_user(user_id):
+    identity = get_jwt_identity() or {}
+    admin_id = identity.get("id")
+    if not admin_id:
+        return jsonify({"message": "Unauthorized"}), 401
+
+    admin = db.session.get(User, admin_id)
+    if not admin or admin.role != "admin":
+        return jsonify({"message": "Admin access required"}), 403
+
+    # Prevent admin from deleting themselves
+    if admin_id == user_id:
+        return jsonify({"message": "Cannot delete your own account"}), 400
+
+    user_to_delete = db.session.get(User, user_id)
+    if not user_to_delete:
+        return jsonify({"message": "User not found"}), 404
+
+    # Prevent deleting other admins
+    if user_to_delete.role == "admin":
+        return jsonify({"message": "Cannot delete admin accounts"}), 400
+
+    db.session.delete(user_to_delete)
+    db.session.commit()
+    return jsonify({"message": "User deleted successfully"}), 200
+
+

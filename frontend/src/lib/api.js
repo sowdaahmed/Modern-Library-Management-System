@@ -27,6 +27,8 @@ export const AuthApi = {
   reset: (payload) => apiRequest('/auth/reset', { method: 'POST', body: payload }),
   me: (token) => apiRequest('/auth/me', { token }),
   changePassword: (token, payload) => apiRequest('/auth/change_password', { method: 'POST', token, body: payload }),
+  getUsers: (token) => apiRequest('/auth/users', { token }),
+  deleteUser: (token, userId) => apiRequest(`/auth/users/${userId}`, { method: 'DELETE', token }),
 };
 
 

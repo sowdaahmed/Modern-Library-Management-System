@@ -1,7 +1,6 @@
 // src/pages/AdminDashboard.jsx
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext.jsx";
 import {
   LayoutDashboard,
   Book,
@@ -13,6 +12,8 @@ import {
   CreditCard,
 } from "lucide-react";
 import Navbar from "../components/Navbar";
+import { useAuth } from "../context/AuthContext.jsx";
+import { AuthApi } from "../lib/api.js";
 import {
   BarChart,
   Bar,
@@ -29,8 +30,12 @@ import {
 
 export default function AdminDashboard() {
   const [activeSection, setActiveSection] = useState("dashboard");
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState(null);
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { logout, token, user: currentUser } = useAuth();
 
   // 📊 Sample Data
   const borrowedBooksData = [
@@ -55,6 +60,39 @@ export default function AdminDashboard() {
 
   const COLORS = ["#3b82f6", "#f97316"]; // blue, orange
 
+  useEffect(() => {
+    if (activeSection === "members" && token) {
+      fetchUsers();
+    }
+  }, [activeSection, token]);
+
+  const fetchUsers = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await AuthApi.getUsers(token);
+      setUsers(response.users || []);
+    } catch (err) {
+      setError(err.message || "Failed to fetch users");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDelete = async (userId, userName) => {
+    if (!window.confirm(`Are you sure you want to delete user "${userName}"?`)) {
+      return;
+    }
+
+    try {
+      await AuthApi.deleteUser(token, userId);
+      setUsers(users.filter(u => u.id !== userId));
+      setError("");
+    } catch (err) {
+      setError(err.message || "Failed to delete user");
+    }
+  };
+
   const renderContent = () => {
     switch (activeSection) {
       case "dashboard":
@@ -62,7 +100,85 @@ export default function AdminDashboard() {
       case "books":
         return <div className="p-6">📚 Books Management (placeholder)</div>;
       case "members":
-        return <div className="p-6">👥 Members Management (placeholder)</div>;
+        return (
+          <div className="p-6">
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-2xl font-bold text-gray-800">👥 Members Management</h2>
+              <div className="text-sm text-gray-600">
+                Total Users: {users.length}
+              </div>
+            </div>
+            
+            {error && (
+              <div className="mb-4 p-3 bg-red-100 text-red-700 rounded-lg">
+                {error}
+              </div>
+            )}
+            
+            {loading ? (
+              <div className="text-center py-8">
+                <div className="text-gray-600">Loading users...</div>
+              </div>
+            ) : (
+              <div className="bg-white rounded-xl shadow-md overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead className="bg-gray-50">
+                      <tr>
+                        <th className="p-4 font-semibold text-gray-700">Name</th>
+                        <th className="p-4 font-semibold text-gray-700">Email</th>
+                        <th className="p-4 font-semibold text-gray-700">Role</th>
+                        <th className="p-4 font-semibold text-gray-700">Joined</th>
+                        <th className="p-4 font-semibold text-gray-700">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {users.map((user) => {
+                        const isCurrentUser = currentUser?.id === user.id;
+                        const canDelete = !isCurrentUser && user.role !== 'admin';
+                        
+                        return (
+                          <tr key={user.id} className="border-b hover:bg-gray-50">
+                            <td className="p-4">
+                              <div className="font-medium text-gray-900">{user.name}</div>
+                            </td>
+                            <td className="p-4 text-gray-600">{user.email}</td>
+                            <td className="p-4">
+                              <span className={`px-2 py-1 text-xs rounded-full ${
+                                user.role === 'admin' 
+                                  ? 'bg-red-100 text-red-800' 
+                                  : 'bg-blue-100 text-blue-800'
+                              }`}>
+                                {user.role}
+                              </span>
+                            </td>
+                            <td className="p-4 text-gray-600">
+                              {user.created_at ? new Date(user.created_at).toLocaleDateString() : 'N/A'}
+                            </td>
+                            <td className="p-4">
+                              {canDelete ? (
+                                <button 
+                                  onClick={() => handleDelete(user.id, user.name)}
+                                  className="px-3 py-1 text-sm bg-red-600 text-white rounded hover:bg-red-700 transition-colors"
+                                >
+                                  Delete
+                                </button>
+                              ) : (
+                                <span className="text-gray-400 text-sm">
+                                  {isCurrentUser ? 'Current user' : 'Protected'}
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        );
       case "borrowed":
         return <div className="p-6">📖 Borrowed Books (placeholder)</div>;
       case "reports":

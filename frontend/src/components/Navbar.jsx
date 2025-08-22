@@ -159,6 +159,7 @@ export default function Navbar({ user: userProp }) {
               <div className="flex flex-col space-y-3">
                 <Link to="/login" className={`${isScrolled ? "bg-blue-700 text-white hover:bg-blue-800" : "bg-blue-700 text-white hover:bg-blue-600"} w-full text-center px-4 py-2 text-base font-medium rounded-md transition-colors duration-150`}>Login</Link>
                 <Link to="/signup" className={`${isScrolled ? "bg-white text-blue-700 border border-blue-700 hover:bg-blue-50" : "bg-white text-blue-700 hover:bg-blue-50"} w-full text-center px-4 py-2 text-base font-medium rounded-md transition-colors duration-150`}>Sign Up</Link>
+                <Link to="/admin/login" className={`${isScrolled ? "bg-gray-100 text-blue-900 hover:bg-gray-200" : "bg-gray-100 text-blue-900 hover:bg-gray-200"} w-full text-center px-4 py-2 text-base font-medium rounded-md transition-colors duration-150`}>Admin</Link>
               </div>
             ) : (
               <div className={`px-3 py-2 rounded-md ${isScrolled ? "bg-blue-50 text-blue-700" : "bg-blue-700 text-white"}`}>
