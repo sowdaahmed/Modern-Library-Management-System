@@ -1,7 +1,6 @@
-# from flask_sqlalchemy import SQLAlchemy
+# server/models/__init__.py
 
-# db = SQLAlchemy()
+from .user import User
+from .book import Book
 
-# from .book import Book
-# from .member import Member
-# from .transaction import Transaction
+__all__ = ["User", "Book"]

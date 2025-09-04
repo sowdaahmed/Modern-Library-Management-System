@@ -22,6 +22,7 @@ import UserDashboard from "./pages/UserDashboard.jsx";
 import Profile from "./pages/Profile.jsx";
 import ChangePassword from "./pages/ChangePassword.jsx";
 import AdminLogin from "./pages/AdminLogin.jsx";
+import Books from "./components/forms/Books.jsx";
 
 export default function App() {
   const { user } = useAuth();
@@ -42,6 +43,7 @@ export default function App() {
           <Route path="/signup" element={<Signup />} />
           <Route path="/forgot" element={<ForgotPassword />} />
           <Route path="/members" element={<MemberList />} />
+           <Route path='/books' element={<Books/>} />
 
           {/* Members */}
           <Route
@@ -91,8 +93,10 @@ export default function App() {
               </ProtectedRoute>
             }
           />
+         
         </Routes>
       </main>
+      
 
       {/* Hide Footer on auth routes when not logged in */}
       {!(!user && isAuthRoute) && <Footer />}

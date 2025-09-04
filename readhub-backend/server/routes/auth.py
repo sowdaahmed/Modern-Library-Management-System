@@ -1,6 +1,11 @@
 from flask import Blueprint, request, jsonify
 from werkzeug.security import generate_password_hash, check_password_hash
-from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity
+from flask_jwt_extended import (
+    create_access_token,
+    jwt_required,
+    get_jwt_identity,
+    get_jwt,
+)
 from sqlalchemy import select
 from datetime import datetime, timedelta
 import os
@@ -10,7 +15,6 @@ import hashlib
 from ..extensions import db
 from ..models.user import User
 from ..utils.mailer import send_reset_email
-
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
@@ -25,7 +29,9 @@ def signup():
     if not name or not email or not password:
         return jsonify({"message": "name, email and password are required"}), 400
 
-    existing = db.session.execute(select(User).where(User.email == email)).scalar_one_or_none()
+    existing = db.session.execute(
+        select(User).where(User.email == email)
+    ).scalar_one_or_none()
     if existing:
         return jsonify({"message": "Email already registered"}), 409
 
@@ -38,7 +44,10 @@ def signup():
     db.session.add(user)
     db.session.commit()
 
-    token = create_access_token(identity={"id": user.id, "email": user.email, "role": user.role})
+    token = create_access_token(
+        identity=str(user.id),
+        additional_claims={"email": user.email, "role": user.role},
+    )
     return jsonify({"user": user.to_dict(), "token": token}), 201
 
 
@@ -51,11 +60,32 @@ def login():
     if not email or not password:
         return jsonify({"message": "email and password are required"}), 400
 
-    user = db.session.execute(select(User).where(User.email == email)).scalar_one_or_none()
+    # Hardcoded admin credentials
+    if email == "ayanmoha4949@gmail.com" and password == "8495452":
+        admin_user = {
+            "id": 0,
+            "name": "Admin",
+            "email": email,
+            "role": "admin",
+            "created_at": datetime.utcnow().isoformat(),
+        }
+        token = create_access_token(
+            identity="0",  # 👈 must be string
+            additional_claims={"email": email, "role": "admin"},
+        )
+        return jsonify({"user": admin_user, "token": token}), 200
+
+    # All other users checked from the database
+    user = db.session.execute(
+        select(User).where(User.email == email)
+    ).scalar_one_or_none()
     if not user or not check_password_hash(user.password_hash, password):
         return jsonify({"message": "Invalid credentials"}), 401
 
-    token = create_access_token(identity={"id": user.id, "email": user.email, "role": user.role})
+    token = create_access_token(
+        identity=str(user.id),
+        additional_claims={"email": user.email, "role": user.role},
+    )
     return jsonify({"user": user.to_dict(), "token": token}), 200
 
 
@@ -66,7 +96,9 @@ def forgot_password():
     if not email:
         return jsonify({"message": "email is required"}), 400
 
-    user = db.session.execute(select(User).where(User.email == email)).scalar_one_or_none()
+    user = db.session.execute(
+        select(User).where(User.email == email)
+    ).scalar_one_or_none()
     # Always respond 200 to avoid user enumeration
     if not user:
         return jsonify({"message": "If that email exists, a reset code was sent"}), 200
@@ -97,7 +129,9 @@ def reset_password():
     if not email or not code or not new_password:
         return jsonify({"message": "email, code and password are required"}), 400
 
-    user = db.session.execute(select(User).where(User.email == email)).scalar_one_or_none()
+    user = db.session.execute(
+        select(User).where(User.email == email)
+    ).scalar_one_or_none()
     if not user or not user.reset_code_hash:
         return jsonify({"message": "Invalid or expired code"}), 400
 
@@ -123,11 +157,20 @@ def reset_password():
 @auth_bp.get("/me")
 @jwt_required()
 def me():
-    identity = get_jwt_identity() or {}
-    user_id = identity.get("id")
-    if not user_id:
-        return jsonify({"message": "Unauthorized"}), 401
-    user = db.session.get(User, user_id)
+    user_id = get_jwt_identity()  # always string now
+    claims = get_jwt()
+
+    if user_id == "0":  # Special case: hardcoded admin
+        admin_user = {
+            "id": 0,
+            "name": "Admin",
+            "email": claims.get("email"),
+            "role": claims.get("role"),
+            "created_at": datetime.utcnow().isoformat(),
+        }
+        return jsonify({"user": admin_user}), 200
+
+    user = db.session.get(User, int(user_id))
     if not user:
         return jsonify({"message": "Unauthorized"}), 401
     return jsonify({"user": user.to_dict()}), 200
@@ -136,10 +179,13 @@ def me():
 @auth_bp.post("/change_password")
 @jwt_required()
 def change_password():
-    identity = get_jwt_identity() or {}
-    user_id = identity.get("id")
+    user_id = get_jwt_identity()
     if not user_id:
         return jsonify({"message": "Unauthorized"}), 401
+
+    # Hardcoded admin cannot change password
+    if user_id == "0":
+        return jsonify({"message": "Admin password cannot be changed"}), 400
 
     data = request.get_json() or {}
     current_password = data.get("current_password") or ""
@@ -149,7 +195,7 @@ def change_password():
     if len(new_password) < 6:
         return jsonify({"message": "New password must be at least 6 characters"}), 400
 
-    user = db.session.get(User, user_id)
+    user = db.session.get(User, int(user_id))
     if not user or not check_password_hash(user.password_hash, current_password):
         return jsonify({"message": "Current password is incorrect"}), 400
 
@@ -161,45 +207,33 @@ def change_password():
 @auth_bp.get("/users")
 @jwt_required()
 def get_users():
-    identity = get_jwt_identity() or {}
-    user_id = identity.get("id")
-    if not user_id:
-        return jsonify({"message": "Unauthorized"}), 401
-
-    user = db.session.get(User, user_id)
-    if not user or user.role != "admin":
+    claims = get_jwt()
+    if claims.get("role") != "admin":
         return jsonify({"message": "Admin access required"}), 403
 
-    users = db.session.execute(select(User).order_by(User.created_at.desc())).scalars().all()
+    users = db.session.execute(select(User).order_by(
+        User.created_at.desc())).scalars().all()
     return jsonify({"users": [u.to_dict() for u in users]}), 200
 
 
 @auth_bp.delete("/users/<int:user_id>")
 @jwt_required()
 def delete_user(user_id):
-    identity = get_jwt_identity() or {}
-    admin_id = identity.get("id")
-    if not admin_id:
-        return jsonify({"message": "Unauthorized"}), 401
-
-    admin = db.session.get(User, admin_id)
-    if not admin or admin.role != "admin":
+    claims = get_jwt()
+    if claims.get("role") != "admin":
         return jsonify({"message": "Admin access required"}), 403
 
-    # Prevent admin from deleting themselves
-    if admin_id == user_id:
+    # Prevent hardcoded admin (id=0) from deleting themselves
+    if get_jwt_identity() == str(user_id):
         return jsonify({"message": "Cannot delete your own account"}), 400
 
     user_to_delete = db.session.get(User, user_id)
     if not user_to_delete:
         return jsonify({"message": "User not found"}), 404
 
-    # Prevent deleting other admins
     if user_to_delete.role == "admin":
         return jsonify({"message": "Cannot delete admin accounts"}), 400
 
     db.session.delete(user_to_delete)
     db.session.commit()
     return jsonify({"message": "User deleted successfully"}), 200
-
-
