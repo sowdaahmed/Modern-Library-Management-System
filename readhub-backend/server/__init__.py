@@ -1,89 +1,87 @@
-from flask import Flask
-from flask_cors import CORS
-from datetime import timedelta
+# server/__init__.py
 import os
-from dotenv import load_dotenv
-from pathlib import Path
+from flask import Flask, jsonify
+from flask_cors import CORS
+from flask_jwt_extended import JWTManager
 
-from server.extensions import db, migrate, jwt
-
-# ✅ Import all blueprints here
+from .extensions import db
 from .routes.auth import auth_bp
-from .routes.books import books_bp
+# Borrow-by-id lives in routes/borrows.py under a books-prefixed blueprint
+from .routes.borrows import borrows_bp, books_bp as books_borrow_bp
+# Catalog/listing endpoints live in routes/books.py
+from .routes.books import books_bp as books_catalog_bp
 
 
+def _default_sqlite_uri(app: Flask) -> str:
+    instance_dir = os.path.join(app.root_path, "instance")
+    os.makedirs(instance_dir, exist_ok=True)
+    db_path = os.path.join(instance_dir, "library.db")
+    return f"sqlite:///{db_path}"
 
-def create_app():
-    backend_root = Path(__file__).resolve().parent.parent
-    load_dotenv(backend_root / ".env")
 
+def create_app() -> Flask:
     app = Flask(__name__)
 
-    # DB
-    app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv(
-        "DATABASE_URL", "sqlite:///library.db"
-    )
-    app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
-
-    # JWT
-    app.config["JWT_SECRET_KEY"] = os.getenv(
-        "JWT_SECRET_KEY", "change-me-dev-please"
-    )
-    app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(
-        seconds=int(os.getenv("JWT_ACCESS_TOKEN_EXPIRES", "86400"))
+    db_uri = os.getenv("DATABASE_URL") or _default_sqlite_uri(app)
+    app.config.update(
+        SQLALCHEMY_DATABASE_URI=db_uri,
+        SQLALCHEMY_TRACK_MODIFICATIONS=False,
+        JWT_SECRET_KEY=os.getenv("JWT_SECRET_KEY", "dev-secret-change-me"),
+        JSON_SORT_KEYS=False,
     )
 
-    # Extensions
     db.init_app(app)
-    migrate.init_app(app, db)
-    jwt.init_app(app)
+    JWTManager(app)
+    CORS(app, resources={r"/api/*": {"origins": "*"}},
+         supports_credentials=True)
 
-    # CORS
-    allowed_origins = os.getenv(
-        "CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
-    ).split(",")
-    CORS(
-        app,
-        resources={r"/api/*": {"origins": allowed_origins}},
-        supports_credentials=True,
-    )
+    @app.get("/")
+    def root():
+        return "Backend running", 200
 
-    # Blueprints
-    app.register_blueprint(auth_bp)
-    app.register_blueprint(books_bp)
+    @app.get("/api/health")
+    def health():
+        return jsonify(ok=True, db=app.config["SQLALCHEMY_DATABASE_URI"]), 200
 
+    # -------- Register all blueprints --------
+    app.register_blueprint(auth_bp)            # /api/auth/*
+    # /api/books        (GET list, POST create, etc.)
+    app.register_blueprint(books_catalog_bp)
+    # /api/borrows/*    (my borrows, return)
+    app.register_blueprint(borrows_bp)
+    # /api/books/<id>/borrow  (borrow action)
+    app.register_blueprint(books_borrow_bp)
 
-    # Create tables & seed admin
-    with app.app_context():
-        from .models.user import User  # noqa
-        from .models.book import Book  # noqa
-      
+    # -------- JSON error handlers --------
+    @app.errorhandler(400)
+    def _bad_request(e):
+        return jsonify(message=getattr(e, "description", "Bad request")), 400
 
-        db.create_all()
+    @app.errorhandler(401)
+    def _unauthorized(e):
+        return jsonify(message="Unauthorized"), 401
 
-        admin_email = os.getenv("ADMIN_EMAIL")
-        admin_password = os.getenv("ADMIN_PASSWORD")
-        if admin_email and admin_password:
-            _ensure_admin_seed(admin_email, admin_password)
+    @app.errorhandler(403)
+    def _forbidden(e):
+        return jsonify(message="Forbidden"), 403
+
+    @app.errorhandler(404)
+    def _not_found(e):
+        return jsonify(message="Not found"), 404
+
+    @app.errorhandler(500)
+    def _server_error(e):
+        return jsonify(message="Internal server error"), 500
+
+    # -------- Shell context (optional) --------
+    @app.shell_context_processor
+    def _ctx():
+        from server.models.user import User
+        from server.models.book import Book
+        try:
+            from server.models.borrow import Borrow
+        except Exception:
+            Borrow = None  # type: ignore
+        return {"db": db, "User": User, "Book": Book, "Borrow": Borrow}
 
     return app
-
-
-def _ensure_admin_seed(admin_email: str, admin_password: str) -> None:
-    from .models.user import User
-    from werkzeug.security import generate_password_hash
-    from sqlalchemy import select
-
-    existing = db.session.execute(
-        select(User).where(User.email == admin_email)
-    ).scalar_one_or_none()
-
-    if existing is None:
-        new_admin = User(
-            name="Admin",
-            email=admin_email,
-            role="admin",
-            password_hash=generate_password_hash(admin_password),
-        )
-        db.session.add(new_admin)
-        db.session.commit()

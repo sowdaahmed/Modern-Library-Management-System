@@ -1,3 +1,4 @@
+# routes/auth.py
 from flask import Blueprint, request, jsonify
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_jwt_extended import (
@@ -7,6 +8,7 @@ from flask_jwt_extended import (
     get_jwt,
 )
 from sqlalchemy import select
+# pyright: ignore [reportUnusedImport]
 from datetime import datetime, timedelta
 import os
 import secrets
@@ -44,6 +46,7 @@ def signup():
     db.session.add(user)
     db.session.commit()
 
+    # IMPORTANT: JWT identity MUST be a STRING to satisfy PyJWT.
     token = create_access_token(
         identity=str(user.id),
         additional_claims={"email": user.email, "role": user.role},
@@ -69,8 +72,9 @@ def login():
             "role": "admin",
             "created_at": datetime.utcnow().isoformat(),
         }
+        # Keep identity a STRING ("0")
         token = create_access_token(
-            identity="0",  # 👈 must be string
+            identity="0",
             additional_claims={"email": email, "role": "admin"},
         )
         return jsonify({"user": admin_user, "token": token}), 200
@@ -83,7 +87,7 @@ def login():
         return jsonify({"message": "Invalid credentials"}), 401
 
     token = create_access_token(
-        identity=str(user.id),
+        identity=str(user.id),  # STRING identity
         additional_claims={"email": user.email, "role": user.role},
     )
     return jsonify({"user": user.to_dict(), "token": token}), 200
@@ -157,10 +161,10 @@ def reset_password():
 @auth_bp.get("/me")
 @jwt_required()
 def me():
-    user_id = get_jwt_identity()  # always string now
+    ident = get_jwt_identity()  # string
     claims = get_jwt()
 
-    if user_id == "0":  # Special case: hardcoded admin
+    if ident == "0":  # Special case: hardcoded admin
         admin_user = {
             "id": 0,
             "name": "Admin",
@@ -170,7 +174,13 @@ def me():
         }
         return jsonify({"user": admin_user}), 200
 
-    user = db.session.get(User, int(user_id))
+    # Convert string identity to int to fetch the user
+    try:
+        user_id = int(ident)
+    except Exception:
+        return jsonify({"message": "Unauthorized"}), 401
+
+    user = db.session.get(User, user_id)
     if not user:
         return jsonify({"message": "Unauthorized"}), 401
     return jsonify({"user": user.to_dict()}), 200
@@ -179,13 +189,18 @@ def me():
 @auth_bp.post("/change_password")
 @jwt_required()
 def change_password():
-    user_id = get_jwt_identity()
-    if not user_id:
+    ident = get_jwt_identity()  # string
+    if ident is None:
         return jsonify({"message": "Unauthorized"}), 401
 
     # Hardcoded admin cannot change password
-    if user_id == "0":
+    if ident == "0":
         return jsonify({"message": "Admin password cannot be changed"}), 400
+
+    try:
+        user_id = int(ident)
+    except Exception:
+        return jsonify({"message": "Unauthorized"}), 401
 
     data = request.get_json() or {}
     current_password = data.get("current_password") or ""
@@ -195,7 +210,7 @@ def change_password():
     if len(new_password) < 6:
         return jsonify({"message": "New password must be at least 6 characters"}), 400
 
-    user = db.session.get(User, int(user_id))
+    user = db.session.get(User, user_id)
     if not user or not check_password_hash(user.password_hash, current_password):
         return jsonify({"message": "Current password is incorrect"}), 400
 
@@ -211,8 +226,9 @@ def get_users():
     if claims.get("role") != "admin":
         return jsonify({"message": "Admin access required"}), 403
 
-    users = db.session.execute(select(User).order_by(
-        User.created_at.desc())).scalars().all()
+    users = db.session.execute(
+        select(User).order_by(User.created_at.desc())
+    ).scalars().all()
     return jsonify({"users": [u.to_dict() for u in users]}), 200
 
 
@@ -223,8 +239,9 @@ def delete_user(user_id):
     if claims.get("role") != "admin":
         return jsonify({"message": "Admin access required"}), 403
 
-    # Prevent hardcoded admin (id=0) from deleting themselves
-    if get_jwt_identity() == str(user_id):
+    # Prevent current user (including admin id "0") from deleting themselves
+    current_ident = get_jwt_identity()
+    if current_ident == str(user_id):
         return jsonify({"message": "Cannot delete your own account"}), 400
 
     user_to_delete = db.session.get(User, user_id)

@@ -20,6 +20,14 @@ class Book(db.Model):
     copies_available = db.Column(db.Integer, nullable=False, default=1)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
+    # One-to-many: Book -> Borrow
+    # Use back_populates to avoid auto-creating a conflicting backref
+    borrows = db.relationship(
+        "Borrow",
+        back_populates="book",
+        lazy="dynamic",
+    )
+
     def to_dict(self):
         return {
             "id": self.id,

@@ -27,10 +27,18 @@ export default function Books() {
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
+  const [success, setSuccess] = useState("");
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
+
+  // helper: default due date (14 days from now) as ISO string
+  const defaultDueDateISO = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 14);
+    return d.toISOString();
+  }, []);
 
   const load = async () => {
     setLoading(true);
@@ -40,7 +48,12 @@ export default function Books() {
         `/books${q ? `?q=${encodeURIComponent(q)}` : ""}`,
         token ? { token } : {}
       );
-      setBooks(res.books || []);
+      // ✅ normalize id so Borrow always has a valid bookId
+      const normalized = (res.books || []).map((b) => ({
+        ...b,
+        id: b.id ?? b._id ?? b.book_id,
+      }));
+      setBooks(normalized);
     } catch (e) {
       setErr(e.message || "Failed to load books");
     } finally {
@@ -113,16 +126,17 @@ export default function Books() {
           token,
           body: payload,
         });
-        setBooks((prev) =>
-          prev.map((b) => (b.id === editing.id ? res.book : b))
-        );
+        // Keep id normalized on update too
+        const updated = { ...res.book, id: res.book?.id ?? res.book?._id ?? res.book?.book_id };
+        setBooks((prev) => prev.map((b) => (b.id === editing.id ? updated : b)));
       } else {
         const res = await apiRequest("/books", {
           method: "POST",
           token,
           body: payload,
         });
-        setBooks((prev) => [res.book, ...prev]);
+        const created = { ...res.book, id: res.book?.id ?? res.book?._id ?? res.book?.book_id };
+        setBooks((prev) => [created, ...prev]);
       }
       closeModal();
     } catch (e2) {
@@ -137,6 +151,49 @@ export default function Books() {
       setBooks((prev) => prev.filter((x) => x.id !== b.id));
     } catch (e) {
       alert(e.message || "Failed to delete");
+    }
+  };
+
+  const borrowBook = async (bookId) => {
+    setErr("");
+    setSuccess("");
+
+    // Guard: ensure we have a valid id (prevents accidental POST /api/books)
+    if (bookId === undefined || bookId === null) {
+      console.error("borrowBook called with invalid bookId:", bookId);
+      setErr("Cannot borrow: missing book id.");
+      return;
+    }
+
+    try {
+      // Send due_date so backend stores it explicitly (backend also defaults to +14d)
+      const res = await apiRequest(`/books/${bookId}/borrow`, {
+        method: "POST",
+        token,
+        body: { due_date: defaultDueDateISO },
+      });
+
+      // ✅ backend returns { borrow: {..., book: {...}} }
+      const br = res.borrow;
+      const title = br?.book?.title || "Book";
+      setSuccess(`You borrowed "${title}" successfully!`);
+
+      // Locally reflect availability (backend already decremented; we mirror it)
+      setBooks((prev) =>
+        prev.map((b) =>
+          b.id === bookId
+            ? {
+                ...b,
+                copies_available:
+                  typeof b.copies_available === "number"
+                    ? Math.max(0, b.copies_available - 1)
+                    : b.copies_available,
+              }
+            : b
+        )
+      );
+    } catch (e) {
+      setErr(e.message || "Failed to borrow book");
     }
   };
 
@@ -182,6 +239,11 @@ export default function Books() {
           {err && (
             <div className="p-3 bg-red-100 text-red-700 rounded-lg">{err}</div>
           )}
+          {success && (
+            <div className="p-3 bg-green-100 text-green-700 rounded-lg">
+              {success}
+            </div>
+          )}
 
           {loading ? (
             <div className="p-6 text-gray-600">Loading books...</div>
@@ -219,14 +281,20 @@ export default function Books() {
                       {b.description || "No description available"}
                     </p>
                     <div className="flex items-center justify-between">
-                      <button
-                        className="text-sm px-3 py-1 border border-blue-600 text-blue-600 rounded-lg hover:bg-blue-50 transition"
-                        disabled
-                        title="Borrow (user flow) – disabled on admin page"
-                      >
-                        Borrow
-                      </button>
-                      {isAdmin ? (
+                      {!isAdmin ? (
+                        <button
+                          onClick={() => borrowBook(b.id)}
+                          className="text-sm px-3 py-1 border border-blue-600 text-blue-600 rounded-lg hover:bg-blue-50 transition"
+                          disabled={!(typeof b.copies_available === "number") || b.copies_available <= 0}
+                          title={
+                            b.copies_available > 0
+                              ? "Borrow this book"
+                              : "No copies available"
+                          }
+                        >
+                          {b.copies_available > 0 ? "Borrow" : "Unavailable"}
+                        </button>
+                      ) : (
                         <div className="flex items-center gap-2">
                           <button
                             onClick={() => openEdit(b)}
@@ -243,10 +311,6 @@ export default function Books() {
                             <Trash2 className="h-4 w-4" />
                           </button>
                         </div>
-                      ) : (
-                        <span className="text-xs text-gray-400">
-                          Admin actions hidden
-                        </span>
                       )}
                     </div>
                   </div>
