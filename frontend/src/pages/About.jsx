@@ -14,7 +14,7 @@ export default function About() {
           }}></div>
         </div>
         <div className="container mx-auto px-6 relative z-10 text-center">
-          <h1 className="text-4xl md:text-5xl font-bold mb-6">About LibraryHub</h1>
+          <h1 className="text-4xl md:text-5xl font-bold mb-6">About LibraryHub Now</h1>
           <p className="text-xl max-w-3xl mx-auto text-blue-100">
             Modern Library Management System designed to make borrowing, tracking, 
             and managing books easier for libraries and readers alike.
