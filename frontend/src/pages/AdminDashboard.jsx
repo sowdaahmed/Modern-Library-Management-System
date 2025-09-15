@@ -39,7 +39,7 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // NEW: Borrowed books for the current (admin) account
+  // Borrowed books for the library (admin view)
   const [borrowedBooks, setBorrowedBooks] = useState([]);
   const [borrowLoading, setBorrowLoading] = useState(false);
   const [borrowError, setBorrowError] = useState("");
@@ -66,13 +66,14 @@ export default function AdminDashboard() {
     }
   }, [token]);
 
-  // NEW: load my borrowed books (for this logged-in account)
+  // UPDATED: load all borrowed books for admin
   const fetchBorrows = useCallback(async () => {
     if (!token) return;
     setBorrowLoading(true);
     setBorrowError("");
     try {
-      const res = await apiRequest("/borrows/me", { token });
+      // Use /borrows for admin to get all borrowed books
+      const res = await apiRequest("/borrows", { token });
       const list =
         Array.isArray(res?.borrows) ? res.borrows :
         Array.isArray(res?.data) ? res.data :
@@ -292,6 +293,7 @@ export default function AdminDashboard() {
                 {borrowedBooks.map((br) => {
                   const b = br.book || {};
                   const returned = !!br.returned_at;
+                  const overdue = !returned && br.due_date && new Date(br.due_date) < new Date();
                   return (
                     <div key={br.id} className="bg-white shadow rounded-lg p-4 flex flex-col">
                       <img
@@ -303,12 +305,16 @@ export default function AdminDashboard() {
 
                       <div className="flex items-center gap-2 mb-2">
                         <Badge label={returned ? "Returned" : "Borrowed"} />
-                        {!returned && br.due_date && <Badge label={`Due: ${new Date(br.due_date).toLocaleDateString()}`} />}
+                        {!returned && br.due_date && (
+                          <Badge label={`Due: ${new Date(br.due_date).toLocaleDateString()}`} />
+                        )}
                         {returned && <Badge label={`Returned: ${new Date(br.returned_at).toLocaleDateString()}`} />}
+                        {overdue && <Badge label="Overdue" />}
                       </div>
 
                       <h3 className="text-lg font-semibold mb-1">{b.title || "Untitled"}</h3>
                       <p className="text-gray-600 mb-1">by {b.author || "Unknown"}</p>
+                      <p className="text-gray-600 mb-1">Borrowed by: {br.user_name || "Unknown"}</p>
 
                       <div className="grid grid-cols-2 gap-2 text-sm text-gray-700 mb-3">
                         <InfoRow label="ISBN" value={b.isbn || "—"} />
@@ -316,7 +322,7 @@ export default function AdminDashboard() {
                         <InfoRow label="Publisher" value={b.publisher || "—"} />
                         <InfoRow label="Year" value={b.published_year ?? "—"} />
                         <InfoRow label="Borrowed" value={br.borrowed_at ? new Date(br.borrowed_at).toLocaleDateString() : "—"} />
-                        <InfoRow label="Status" value={returned ? "✅ Returned" : "⏳ Not Returned"} />
+                        <InfoRow label="Status" value={returned ? "✅ Returned" : overdue ? "⚠️ Overdue" : "⏳ Not Returned"} />
                       </div>
 
                       {!returned && (
@@ -333,7 +339,7 @@ export default function AdminDashboard() {
                 })}
               </div>
             ) : (
-              <EmptyState title="No borrowed books" subtitle="You haven’t borrowed any books yet." />
+              <EmptyState title="No borrowed books" subtitle="No borrowed books found in the library." />
             )}
           </div>
         );
@@ -342,16 +348,12 @@ export default function AdminDashboard() {
         return (
           <div className="p-6 space-y-8">
             <h2 className="text-2xl font-bold mb-4 text-gray-800">📈 Reports & Analytics</h2>
-
-            {/* Summary tiles */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
               <StatCard label="Active Borrows" value={activeBorrows.length} tone="purple" icon={<Clock className="h-5 w-5" />} />
               <StatCard label="Returned" value={returnedBorrows.length} tone="green" icon={<CheckCircle className="h-5 w-5" />} />
               <StatCard label="Due ≤ 3 days" value={dueSoonCount} tone="red" icon={<AlertTriangle className="h-5 w-5" />} />
               <StatCard label="Total Borrows" value={borrowedBooks.length} tone="blue" />
             </div>
-
-            {/* Monthly trend */}
             <div className="bg-white rounded-xl shadow-md p-6">
               <h3 className="text-lg font-semibold mb-4">Monthly Borrowed Books</h3>
               <ResponsiveContainer width="100%" height={300}>
@@ -364,8 +366,6 @@ export default function AdminDashboard() {
                 </ReBarChart>
               </ResponsiveContainer>
             </div>
-
-            {/* Status pie */}
             <div className="bg-white rounded-xl shadow-md p-6">
               <h3 className="text-lg font-semibold mb-4">Status Breakdown</h3>
               <ResponsiveContainer width="100%" height={300}>
@@ -380,8 +380,6 @@ export default function AdminDashboard() {
                 </PieChart>
               </ResponsiveContainer>
             </div>
-
-            {/* Category bar */}
             <div className="bg-white rounded-xl shadow-md p-6">
               <h3 className="text-lg font-semibold mb-4">Borrows by Category</h3>
               <ResponsiveContainer width="100%" height={300}>
@@ -394,8 +392,6 @@ export default function AdminDashboard() {
                 </ReBarChart>
               </ResponsiveContainer>
             </div>
-
-            {/* Short narrative */}
             <div className="bg-white rounded-xl shadow-md p-6">
               <h3 className="text-lg font-semibold mb-2">Analyst’s Note</h3>
               <p className="text-gray-700">
@@ -424,7 +420,6 @@ export default function AdminDashboard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {/* sample data as before */}
                   {[ // unchanged sample
                     { id: 1, user: "Alice", book: "React Basics", amount: "$5", method: "Card", date: "2025-08-01" },
                     { id: 2, user: "Bob", book: "Flask API", amount: "$7", method: "Cash", date: "2025-08-05" },

@@ -34,5 +34,5 @@ export default function BookCard({ id, title, author, cover, description }) {
         </div>
       </div>
     </div>
-  );
+  )
 }

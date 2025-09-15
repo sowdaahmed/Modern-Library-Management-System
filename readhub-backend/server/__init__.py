@@ -1,4 +1,3 @@
-# server/__init__.py
 import os
 from flask import Flask, jsonify
 from flask_cors import CORS
@@ -6,10 +5,8 @@ from flask_jwt_extended import JWTManager
 
 from .extensions import db
 from .routes.auth import auth_bp
-# Borrow-by-id lives in routes/borrows.py under a books-prefixed blueprint
-from .routes.borrows import borrows_bp, books_bp as books_borrow_bp
-# Catalog/listing endpoints live in routes/books.py
-from .routes.books import books_bp as books_catalog_bp
+from .routes.books import books_bp
+from .routes.borrows import borrows_bp, books_borrow_bp
 
 
 def _default_sqlite_uri(app: Flask) -> str:
@@ -45,12 +42,9 @@ def create_app() -> Flask:
 
     # -------- Register all blueprints --------
     app.register_blueprint(auth_bp)            # /api/auth/*
-    # /api/books        (GET list, POST create, etc.)
-    app.register_blueprint(books_catalog_bp)
-    # /api/borrows/*    (my borrows, return)
-    app.register_blueprint(borrows_bp)
-    # /api/books/<id>/borrow  (borrow action)
-    app.register_blueprint(books_borrow_bp)
+    app.register_blueprint(books_bp)           # /api/books (CRUD, listing, etc.)
+    app.register_blueprint(borrows_bp)         # /api/borrows (my borrows, return)
+    app.register_blueprint(books_borrow_bp)    # /api/books/<id>/borrow (borrow action)
 
     # -------- JSON error handlers --------
     @app.errorhandler(400)
@@ -80,7 +74,7 @@ def create_app() -> Flask:
         from server.models.book import Book
         try:
             from server.models.borrow import Borrow
-        except Exception:
+        except ImportError:
             Borrow = None  # type: ignore
         return {"db": db, "User": User, "Book": Book, "Borrow": Borrow}
 

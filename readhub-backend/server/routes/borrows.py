@@ -8,16 +8,16 @@ from ..models.book import Book
 from ..models.borrow import Borrow
 from ..models.user import User  # used to map hardcoded admin identity
 
-
 # Blueprints
 borrows_bp = Blueprint("borrows", __name__, url_prefix="/api/borrows")
-# Support /api/books/:id/borrow as your frontend expects
-books_bp = Blueprint("books_borrow", __name__, url_prefix="/api/books")
-
+# ✅ Secondary blueprint renamed so it doesn't clash with routes/books.py
+books_borrow_bp = Blueprint("books_borrow", __name__, url_prefix="/api/books")
 
 # ------------------------
 # Helpers
 # ------------------------
+
+
 def _current_user_id():
     """
     Coerce JWT identity (string) to int user id.
@@ -68,6 +68,7 @@ def _serialize_borrow(borrow: Borrow):
     return {
         "id": borrow.id,
         "user_id": borrow.user_id,
+        "user_name": borrow.user.name if borrow.user else None,  # Include borrower's name
         "book_id": borrow.book_id,
         "borrowed_at": borrow.borrowed_at.isoformat() if borrow.borrowed_at else None,
         "due_date": borrow.due_date.isoformat() if borrow.due_date else None,
@@ -97,6 +98,35 @@ def _create_borrow_for(user_id, book: Book, due_date=None):
     db.session.add(borrow)
     db.session.commit()
     return borrow, None
+
+
+# ========================================================
+# GET /api/borrows   (admin-only list for dashboard)
+# Optional query params:
+#   - status: 'active' | 'returned'
+#   - user_id: int
+# ========================================================
+@borrows_bp.get("")
+@jwt_required()
+def list_borrows_admin():
+    claims = get_jwt() or {}
+    if claims.get("role") != "admin":
+        return jsonify({"message": "Admin access required"}), 403
+
+    q = Borrow.query
+
+    user_id = request.args.get("user_id", type=int)
+    if user_id:
+        q = q.filter(Borrow.user_id == user_id)
+
+    status = (request.args.get("status") or "").lower()
+    if status == "active":
+        q = q.filter(Borrow.returned_at.is_(None))
+    elif status == "returned":
+        q = q.filter(Borrow.returned_at.is_not(None))
+
+    rows = q.order_by(Borrow.borrowed_at.desc()).all()
+    return jsonify({"borrows": [_serialize_borrow(b) for b in rows]}), 200
 
 
 # ========================================================
@@ -134,7 +164,7 @@ def borrow_book():
 # =====================================================================
 # POST /api/books/<book_id>/borrow   (frontend uses this)
 # =====================================================================
-@books_bp.post("/<int:book_id>/borrow")
+@books_borrow_bp.post("/<int:book_id>/borrow")
 @jwt_required()
 def borrow_book_by_id(book_id: int):
     user_id = _current_user_id()

@@ -17,11 +17,14 @@ class Borrow(db.Model):
         "Book",
         back_populates="borrows",
     )
+    # Many-to-one: Borrow -> User
+    user = db.relationship("User", back_populates="borrows")
 
     def to_dict(self):
         return {
             "id": self.id,
             "user_id": self.user_id,
+            "user_name": self.user.name if self.user else None,  # Include borrower's name
             "book_id": self.book_id,
             "borrowed_at": self.borrowed_at.isoformat() if self.borrowed_at else None,
             "due_date": self.due_date.isoformat() if self.due_date else None,

@@ -6,7 +6,8 @@ from flask_jwt_extended import JWTManager
 
 from server.extensions import db
 from .auth import auth_bp
-from .borrows import borrows_bp, books_bp
+from .books import books_bp
+from .borrows import borrows_bp
 
 
 def _default_sqlite_uri(app: Flask) -> str:
